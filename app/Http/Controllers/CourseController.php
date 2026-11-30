@@ -3,67 +3,115 @@
 namespace App\Http\Controllers;
 
 use App\Models\Course;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
 
 class CourseController extends Controller
 {
-    public function index()
+    /**
+     * Display a listing of the courses.
+     */
+    public function index(): View
     {
-        return view('course.list', ['courses' => Course::all()]);
+        $courses = auth()->user()->is_admin
+            ? Course::with('user')->latest()->get()
+            : Course::where('user_id', auth()->id())->latest()->get();
+
+        return view('courses.index', compact('courses'));
     }
 
-    public function create()
+    /**
+     * Show the form for creating a new course.
+     */
+    public function create(): View
     {
-        return view('course.create');
+        return view('courses.create');
     }
 
-    public function store(Request $request)
+    /**
+     * Store a newly created course in storage.
+     */
+    public function store(Request $request): RedirectResponse
     {
-        $course = Course::create($request->validate($this->rules()));
+        $validated = $request->validate([
+            'name'        => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+            'duration'    => ['required', 'integer', 'min:1'],
+            'fee'         => ['required', 'numeric', 'min:0'],
+            'difficulty'  => ['required', 'string', 'max:100'],
+            'is_active'   => ['sometimes', 'boolean'],
+        ]);
+
+        // Assign the logged-in user as the course owner
+        $validated['user_id'] = auth()->id();
+
+        $validated['is_active'] = $request->boolean('is_active');
+
+        Course::create($validated);
 
         return redirect()
             ->route('courses.index')
-            ->with('success', "Course {$course->name} created successfully!");
+            ->with('success', 'Course created successfully.');
     }
 
-    public function show(Course $course)
+    /**
+     * Display the specified course.
+     */
+    public function show(Course $course): View
     {
-        return view('course.detail', ['course' => $course]);
+        Gate::authorize('manage-course', $course);
+
+        return view('courses.detail', compact('course'));
     }
 
-    public function edit(Course $course)
+    /**
+     * Show the form for editing the specified course.
+     */
+    public function edit(Course $course): View
     {
-        return view('course.edit', ['course' => $course]);
+        Gate::authorize('manage-course', $course);
+
+        return view('courses.edit', compact('course'));
     }
 
-    public function update(Request $request, Course $course)
+    /**
+     * Update the specified course in storage.
+     */
+    public function update(Request $request, Course $course): RedirectResponse
     {
-        $course->update($request->validate($this->rules()));
+        Gate::authorize('manage-course', $course);
+
+        $validated = $request->validate([
+            'name'        => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+            'duration'    => ['required', 'integer', 'min:1'],
+            'fee'         => ['required', 'numeric', 'min:0'],
+            'difficulty'  => ['required', 'string', 'max:100'],
+            'is_active'   => ['sometimes', 'boolean'],
+        ]);
+
+        $validated['is_active'] = $request->boolean('is_active');
+
+        $course->update($validated);
 
         return redirect()
-            ->route('courses.show', $course)
-            ->with('success', 'Course updated successfully!');
+            ->route('courses.index')
+            ->with('success', 'Course updated successfully.');
     }
 
-    public function destroy(Course $course)
+    /**
+     * Remove the specified course from storage.
+     */
+    public function destroy(Course $course): RedirectResponse
     {
+        Gate::authorize('manage-course', $course);
+
         $course->delete();
 
         return redirect()
             ->route('courses.index')
-            ->with('success', 'Course deleted successfully!');
-    }
-
-    private function rules(): array
-    {
-        return [
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'duration' => 'required|integer|min:1',
-            'fee' => 'required|numeric|min:0',
-            'difficulty' => ['required', Rule::in(['Easy', 'Medium', 'Hard'])],
-            'is_active' => 'boolean',
-        ];
+            ->with('success', 'Course deleted successfully.');
     }
 }

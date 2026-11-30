@@ -8,6 +8,14 @@ Route::get('/', function () {
     return view('welcome');
 });
 
-Route::resource('students', StudentController::class);
+Route::middleware(['auth'])->group(function () {
 
-Route::resource('courses', CourseController::class);
+    Route::get('/dashboard', function () {
+        return redirect()->route('courses.index');
+    })->name('dashboard');
+
+    Route::resource('courses', CourseController::class);
+    Route::resource('students', StudentController::class);
+});
+
+require __DIR__.'/auth.php';
