@@ -8,12 +8,29 @@ use Illuminate\Validation\Rule;
 
 class StudentController extends Controller
 {
-    public function index()
-    {
-        return view('student.list', [
-            'students' => Student::all(),
-        ]);
+    public function index(Request $request)
+{
+    $students = Student::query()
+        ->when($request->filled('search'), function ($query) use ($request) {
+
+            $search = $request->search;
+
+            $query->where(function ($query) use ($search) {
+                $query->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
+            });
+
+        })
+        ->paginate(10)
+        ->withQueryString();
+
+    if ($request->ajax()) {
+        return view('partials.student-list', compact('students'));
     }
+
+    return view('student.list', compact('students'));
+}
 
     public function create()
     {
